@@ -1,0 +1,532 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Print Shop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+:root {
+  --bg:#f7f5f0;
+  --card:#fff;
+  --tx:#1d1d1b;
+  --mut:#6b6a66;
+  --ac:#e8590c;
+  --bd:#e3e0d8;
+  --ok:#2b8a3e;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--tx);
+  font:16px/1.5 system-ui,sans-serif;
+}
+main {max-width:640px;margin:auto;padding:16px}
+h1 {font-size:1.4rem;margin:8px 0}
+h2 {font-size:1.05rem;margin:0 0 10px}
+.card {
+  background:var(--card);
+  border:1px solid var(--bd);
+  border-radius:14px;
+  padding:16px;
+  margin-bottom:14px;
+}
+label {
+  display:block;
+  font-size:.85rem;
+  color:var(--mut);
+  margin:10px 0 4px;
+}
+input,select {
+  width:100%;
+  padding:11px;
+  border:1px solid var(--bd);
+  border-radius:10px;
+  background:var(--bg);
+  color:var(--tx);
+  font:inherit;
+}
+.row {display:flex;gap:10px}
+.row>* {flex:1}
+.seg {display:flex;gap:8px}
+.seg button {
+  flex:1;
+  padding:12px;
+  border:2px solid var(--bd);
+  border-radius:10px;
+  background:var(--bg);
+  color:var(--tx);
+  font:inherit;
+  cursor:pointer;
+}
+.seg button.on {
+  border-color:var(--ac);
+  background:#fce8dc;
+  font-weight:600;
+}
+.btn {
+  width:100%;
+  padding:14px;
+  border:0;
+  border-radius:12px;
+  background:var(--ac);
+  color:white;
+  font:600 1rem system-ui;
+  cursor:pointer;
+  margin-top:14px;
+}
+.btn:disabled {opacity:.5}
+.btn.s {width:auto;padding:7px 12px;margin:0;font-size:.85rem}
+.price {font-size:1.6rem;font-weight:700;color:var(--ac)}
+.mut {color:var(--mut);font-size:.85rem}
+.tag {
+  display:inline-block;
+  padding:2px 9px;
+  border-radius:99px;
+  font-size:.75rem;
+  background:var(--bd);
+}
+.job {border-top:1px solid var(--bd);padding:12px 0}
+.st {font-weight:600}
+.st.New {color:var(--ac)}
+.st.Printing {color:#1971c2}
+.st.Ready {color:var(--ok)}
+.tabs {display:flex;gap:8px;margin-bottom:12px}
+.tabs button {flex:1}
+#qr {
+  display:flex;
+  justify-content:center;
+  padding:10px;
+  background:white;
+  border-radius:10px;
+  width:max-content;
+  margin:8px auto;
+}
+.hide {display:none}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>🖨️ Smart Print Shop</h1>
+
+<section id="cust">
+
+<div class="card">
+<h2>1. Your document</h2>
+
+<label>Your name</label>
+<input id="nm" placeholder="Name">
+
+<label>Choose file (PDF, photo, Word)</label>
+<input id="fl" type="file"
+accept=".pdf,.doc,.docx,image/*">
+</div>
+
+<div class="card">
+<h2>2. Print settings</h2>
+
+<label>Paper size</label>
+<select id="sz">
+<option>A4</option>
+<option>A3</option>
+<option>A5</option>
+<option>Legal</option>
+</select>
+
+<label>Colour</label>
+<div class="seg" id="cl">
+<button data-v="bw" class="on">Black &amp; White</button>
+<button data-v="color">Colour</button>
+</div>
+
+<label>Sides</label>
+<div class="seg" id="sd">
+<button data-v="1" class="on">Single side</button>
+<button data-v="2">Both sides</button>
+</div>
+
+<div class="row">
+<div>
+<label>Pages in file</label>
+<input id="pg" type="number" min="1" value="1">
+</div>
+<div>
+<label>Copies</label>
+<input id="cp" type="number" min="1" value="1">
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="mut">Estimated total</div>
+<div class="price" id="tot">₹0</div>
+<div class="mut">Final price is confirmed by the shop.</div>
+<button class="btn" id="go">Send to shop</button>
+<div id="msg" class="mut" style="margin-top:10px"></div>
+</div>
+
+</section>
+
+<section id="own" class="hide">
+
+<div class="tabs">
+<button class="btn s" id="t1">Orders</button>
+<button class="btn s" id="t2">Shop QR</button>
+</div>
+
+<div id="ord" class="card">
+<h2>Orders <span class="tag" id="cnt">0</span></h2>
+<div id="list" class="mut">No orders yet.</div>
+</div>
+
+<div id="qrc" class="card hide">
+<h2>Print this QR and stick it in your shop</h2>
+<div id="qr"></div>
+<div class="mut" style="text-align:center;word-break:break-all" id="lnk"></div>
+</div>
+
+</section>
+
+<p class="mut" style="text-align:center">
+<a href="#owner" id="sw" style="color:inherit">Shop owner login</a>
+</p>
+
+</main>
+
+<script>
+
+// Edit prices here (₹ per page)
+var RATE = {
+ A4:{bw:2,color:10},
+ A3:{bw:6,color:25},
+ A5:{bw:1.5,color:6},
+ Legal:{bw:3,color:12}
+};
+
+var $ = function(i) {
+ return document.getElementById(i);
+};
+
+var st = {cl:'bw',sd:'1'};
+var db=null, assets=null, isOwner=false, demo=false, jobs=[];
+
+function price() {
+ var p=+$('pg').value||1;
+ var c=+$('cp').value||1;
+ var r=RATE[$('sz').value][st.cl];
+ var pages=st.sd==='2'?Math.ceil(p/2):p;
+ return Math.round(pages*c*r*(st.sd==='2'?0.9:1));
+}
+
+function upd() {
+ $('tot').textContent='₹'+price();
+}
+
+['cl','sd'].forEach(function(k) {
+ $(k).onclick=function(e) {
+  var b=e.target.closest('button');
+  if(!b)return;
+  st[k]=b.dataset.v;
+  [].forEach.call($(k).children,function(x) {
+   x.classList.toggle('on',x===b);
+  });
+  upd();
+ };
+});
+
+['sz','pg','cp'].forEach(function(i) {
+ $(i).oninput=upd;
+});
+
+upd();
+
+function lsGet() {
+ try {
+  return JSON.parse(localStorage.getItem('jobs')||'[]');
+ } catch(e) {return []}
+}
+
+function lsSet(a) {
+ try {localStorage.setItem('jobs',JSON.stringify(a))}
+ catch(e){}
+}
+
+$('go').onclick=async function() {
+
+ var f=$('fl').files[0];
+ var n=$('nm').value.trim();
+
+ if(!n||!f) {
+  $('msg').textContent='Please enter your name and choose a file.';
+  return;
+ }
+
+ $('go').disabled=true;
+ $('msg').textContent='Sending...';
+
+ var job={
+  name:n,
+  file:f.name,
+  fileUrl:'',
+  size:$('sz').value,
+  color:st.cl,
+  sides:st.sd,
+  pages:+$('pg').value||1,
+  copies:+$('cp').value||1,
+  total:price(),
+  status:'New',
+  at:Date.now()
+ };
+
+ try {
+  if(assets) {
+   var u=await assets.upload(f);
+   job.fileUrl=u.url;
+  }
+
+  if(db) {
+   await db.collection('jobs').add(job);
+  } else {
+   var a=lsGet();
+   job.id='L'+job.at;
+   a.unshift(job);
+   lsSet(a);
+  }
+
+  $('msg').textContent='✅ Order saved! Now tap below to send your file on WhatsApp.';
+  showWa(f,job);
+
+ } catch(e) {
+  $('msg').textContent='Could not send: '+((e&&e.message)||'try again');
+  $('go').disabled=false;
+  return;
+ }
+
+ $('go').disabled=false;
+};
+
+// Shop WhatsApp number
+var OWNER_WA='919029670930';
+
+function waText(j) {
+ return 'New print order\nName: '+j.name+
+ '\nFile: '+j.file+
+ '\nSize: '+j.size+
+ '\n'+(j.color==='bw'?'Black & White':'Colour')+
+ '\n'+(j.sides==='2'?'Both sides':'Single side')+
+ '\nPages: '+j.pages+' x '+j.copies+' copies'+
+ '\nTotal: ₹'+j.total;
+}
+
+function showWa(f,j) {
+
+ var b=document.createElement('button');
+ b.className='btn';
+ b.textContent='📲 Send file on WhatsApp';
+
+ b.onclick=async function() {
+
+  var t=waText(j);
+
+  try {
+   if(navigator.canShare&&navigator.canShare({files:[f]})) {
+    await navigator.share({files:[f],text:t});
+    return;
+   }
+  } catch(e) {
+   if(e&&e.name==='AbortError')return;
+  }
+
+  window.open(
+   'https://wa.me/'+OWNER_WA+'?text='+encodeURIComponent(t),
+   '_blank'
+  );
+ };
+
+ $('msg').appendChild(b);
+}
+
+function render() {
+
+ $('cnt').textContent=jobs.length;
+
+ var L=$('list');
+ L.textContent='';
+
+ if(!jobs.length) {
+  L.textContent='No orders yet.';
+  return;
+ }
+
+ jobs.forEach(function(j) {
+
+  var d=document.createElement('div');
+  d.className='job';
+
+  var t=document.createElement('div');
+  t.innerHTML='<b></b> <span class="tag"></span>';
+
+  t.firstChild.textContent=j.name;
+  t.lastChild.textContent=new Date(j.at).toLocaleTimeString(
+   [],{hour:'2-digit',minute:'2-digit'}
+  );
+
+  d.appendChild(t);
+
+  var i=document.createElement('div');
+  i.className='mut';
+
+  i.textContent=j.size+' · '+
+   (j.color==='bw'?'B&W':'Colour')+' · '+
+   (j.sides==='2'?'Both sides':'Single')+' · '+
+   j.pages+' pg × '+j.copies+' = ₹'+j.total;
+
+  d.appendChild(i);
+
+  var fn=document.createElement('div');
+  fn.textContent='📄 '+j.file+' ';
+
+  if(j.fileUrl&&/^\/_blob\/|^https:\/\//.test(j.fileUrl)) {
+   var a=document.createElement('a');
+   a.href=j.fileUrl;
+   a.target='_blank';
+   a.textContent='Open';
+   fn.appendChild(a);
+  }
+
+  d.appendChild(fn);
+
+  var r=document.createElement('div');
+  r.className='row';
+  r.style.marginTop='6px';
+
+  var s=document.createElement('div');
+  s.className='st '+j.status;
+  s.textContent=j.status;
+  r.appendChild(s);
+
+  var nx={New:'Printing',Printing:'Ready',Ready:'Done'}[j.status];
+
+  if(nx) {
+   var b=document.createElement('button');
+   b.className='btn s';
+   b.textContent='Mark '+nx;
+   b.onclick=function(){setStatus(j,nx)};
+   r.appendChild(b);
+  }
+
+  d.appendChild(r);
+  L.appendChild(d);
+
+ });
+}
+
+async function setStatus(j,s) {
+
+ if(db) {
+  await db.doc('jobs/'+j.id).update({status:s});
+ } else {
+  var a=lsGet();
+
+  a.forEach(function(x) {
+   if(x.id===j.id)x.status=s;
+  });
+
+  lsSet(a);
+  jobs=a;
+  render();
+ }
+}
+
+function showOwner() {
+
+ $('cust').classList.add('hide');
+ $('own').classList.remove('hide');
+ $('sw').classList.add('hide');
+
+ if(db) {
+
+  db.collection('jobs').orderBy('at','desc').onSnapshot(function(s) {
+
+   jobs=s.docs.filter(function(d) {
+    return d.data().status!=='Done';
+   }).map(function(d) {
+    var x=d.data();
+    x.id=d.id;
+    return x;
+   });
+
+   render();
+  });
+
+ } else {
+
+  jobs=lsGet().filter(function(x) {
+   return x.status!=='Done';
+  });
+
+  render();
+ }
+
+ var url=location.href.split('#')[0];
+ $('lnk').textContent=url;
+
+ if(window.QRCode&&!$('qr').firstChild) {
+  new QRCode($('qr'),{
+   text:url,
+   width:200,
+   height:200
+  });
+ }
+}
+
+$('t1').onclick=function() {
+ $('ord').classList.remove('hide');
+ $('qrc').classList.add('hide');
+};
+
+$('t2').onclick=function() {
+ $('qrc').classList.remove('hide');
+ $('ord').classList.add('hide');
+};
+
+$('sw').onclick=function(e) {
+ e.preventDefault();
+
+ if(isOwner||demo) {
+  showOwner();
+ } else {
+  $('sw').textContent='Only the shop owner can open this (sign in to claude.ai)';
+ }
+};
+
+(async function() {
+
+ try {
+  var u=await claude.use('user');
+  isOwner=u?await u.isOwner():false;
+
+  db=await claude.use('db');
+  assets=await claude.use('assets');
+
+ } catch(e){}
+
+ if(!db) {
+  demo=true;
+  $('demo').classList.remove('hide');
+ }
+
+ if(isOwner) {
+  $('sw').textContent='Open dashboard';
+ }
+
+})();
+
+</script>
+</body>
+</html>
